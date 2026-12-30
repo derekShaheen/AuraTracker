@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Numerics;
 using AuraTracker.controllers;
 using AuraTracker.render;
@@ -10,25 +9,18 @@ using OriathHub.CoroutineEvents;
 using OriathHub.Plugin;
 using OriathHub.RemoteEnums;
 using OriathHub.RemoteObjects.States;
-using OriathHub.RemoteObjects.States.InGameStateObjects;
-using OriathHub.Utils;
 
 namespace AuraTracker
 {
     public sealed class AuraTracker : PluginBase
     {
-        private const string PluginVersion = "1.3.8.11";
+        private const string SettingsFileName = "AuraTracker.settings.json";
 
         private AuraTrackerSettings settings = new();
         private readonly DpsTracker dpsTracker = new();
         private readonly MonsterCollector monsterCollector = new();
         private readonly PanelRenderer panelRenderer = new();
-        private readonly SettingsUiRenderer settingsRenderer = new(PluginVersion);
-        private ActiveCoroutine? onAreaChange;
         private Vector2? defaultLargeMapCenter;
-        private bool isMenuOpen;
-
-        private FileInfo SettingsFile => new(Path.Combine(DllDirectory, "config", "AuraTracker.settings.json"));
 
         public override string Name => "AuraTracker";
 
@@ -36,34 +28,30 @@ namespace AuraTracker
 
         public override string Author => "Skrip";
 
-        public override string Version => PluginVersion;
+        public override string Version => "1.3.8.12";
 
         public override void OnEnable(bool isGameOpened)
         {
-            settings = JsonHelper.CreateOrLoadJsonFile<AuraTrackerSettings>(SettingsFile);
+            settings = LoadSettings<AuraTrackerSettings>(SettingsFileName);
 
-            this.onAreaChange = CoroutineHandler.Start(OnAreaChange(), string.Empty, 0);
+            StartCoroutine(OnAreaChange(), "AuraTracker.AreaChanged");
             this.defaultLargeMapCenter = null;
-            this.isMenuOpen = false;
         }
 
         public override void OnDisable()
         {
-            this.onAreaChange?.Cancel();
-            this.onAreaChange = null;
             this.dpsTracker.Reset();
             this.defaultLargeMapCenter = null;
-            this.isMenuOpen = false;
         }
 
         public override void SaveSettings()
         {
-            JsonHelper.SaveToFile(settings, SettingsFile);
+            SaveSettings(settings, SettingsFileName);
         }
 
-        public override void DrawSettings()
+        public override IEnumerable<PluginSetting> GetSettings()
         {
-            this.settingsRenderer.Draw(settings);
+            return SettingsUiRenderer.GetSettings(settings);
         }
 
         public override void DrawUI()
@@ -108,7 +96,6 @@ namespace AuraTracker
                 yield return new Wait(RemoteEvents.AreaChanged);
                 this.dpsTracker.Reset();
                 this.defaultLargeMapCenter = null;
-                this.isMenuOpen = false;
             }
         }
 
@@ -120,7 +107,6 @@ namespace AuraTracker
             if (!this.defaultLargeMapCenter.HasValue)
             {
                 this.defaultLargeMapCenter = currentCenter;
-                this.isMenuOpen = false;
                 return false;
             }
 
@@ -129,11 +115,9 @@ namespace AuraTracker
 
             if (delta >= menuThreshold)
             {
-                this.isMenuOpen = true;
                 return true;
             }
 
-            this.isMenuOpen = false;
             this.defaultLargeMapCenter = currentCenter;
             return false;
         }
